@@ -1,0 +1,61 @@
+import argparse
+import csv
+import re
+from pathlib import Path
+
+
+def parse_markdown_cards(text: str) -> list[tuple[str, str]]:
+    """
+    Parses Markdown notes into (front, back) flashcard pairs.
+    Supported format:
+    ## Question?
+    Answer text...
+    """
+    pattern = re.compile(r"^##\s+(.+?)\n(.*?)(?=^##\s+|\Z)", re.MULTILINE | re.DOTALL)
+    cards = []
+    for match in pattern.finditer(text):
+        front = match.group(1).strip()
+        back = " ".join(line.strip() for line in match.group(2).strip().splitlines() if line.strip())
+        if front and back:
+            cards.append((front, back))
+    return cards
+
+
+def export_cards(cards: list[tuple[str, str]], output_path: Path, delimiter: str) -> None:
+    with output_path.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f, delimiter=delimiter)
+        for front, back in cards:
+            writer.writerow([front, back])
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Convert Markdown notes (## Question / Answer) into Anki-ready CSV or TSV."
+    )
+    parser.add_argument("input", type=Path, help="Path to the input Markdown file")
+    parser.add_argument(
+        "-o", "--output", type=Path, help="Path to the output file (default: <input>.tsv or .csv)"
+    )
+    parser.add_argument(
+        "--format",
+        choices=["tsv", "csv"],
+        default="tsv",
+        help="Output delimiter format (default: tsv)",
+    )
+    args = parser.parse_args()
+
+    if not args.input.exists():
+        raise FileNotFoundError(f"Input file not found: {args.input}")
+
+    delimiter = "\t" if args.format == "tsv" else ","
+    output_path = args.output or args.input.with_suffix(f".{args.format}")
+
+    text = args.input.read_text(encoding="utf-8")
+    cards = parse_markdown_cards(text)
+    export_cards(cards, output_path, delimiter)
+
+    print(f"Exported {len(cards)} flashcards to {output_path}")
+
+
+if __name__ == "__main__":
+    main()
